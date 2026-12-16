@@ -8,6 +8,8 @@
 // Every number comes from model.js (sampleRun); the motion follows stripPlan.js, so seen = recorded.
 import { board } from './kit.js';
 import { sampleRun, makeRng } from '../game/model.js';
+import { explain } from './teach.js';
+import { WHY } from '../game/script.js';
 import { stripRun, choose, readDistance, action, num } from './stripKit.js';
 import { createResultsBoard } from '../ui/resultsBoard.js';
 
@@ -104,7 +106,7 @@ export async function run(ctx, scope) {
     let first = true;
     for (;;) {
       const g = board(ctx, scope, 'A_board');
-      const pick = await choose(ctx, scope, g, [['disq', 'לפסול: הממטרה הרטיבה את הכביש'], ['keep', 'להשאיר את המדידה']], 'disq', { w: 0.42, h: 0.12 });
+      const pick = await choose(ctx, scope, g, [['disq', 'לפסול: הממטרות הרטיבו את הכביש'], ['keep', 'להשאיר את המדידה']], 'disq', { w: 0.42, h: 0.12 });
       g.visible = false;
       if (pick === 'disq') {
         game.disqualify(sprinklerAt.kmh, bad, 'ממטרה הרטיבה את הכביש');
@@ -116,7 +118,7 @@ export async function run(ctx, scope) {
       first = false;
       game.markDecision(false);
       results.redraw();
-      await scope.say('main_keep');
+      await explain(ctx, scope, WHY.main_keep, { say: 'main_keep' });
     }
     results.highlight(null);
   }

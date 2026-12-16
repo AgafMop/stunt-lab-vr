@@ -44,6 +44,8 @@ export function createAudio(ui, { fast = false } = {}) {
   }
   const SFX = {
     click: () => tone(880, 0.06, 'triangle', 0.07),
+    // the race coach, without words: go — rising, let go — one low note, brake — two sharp ones
+    coach: o => (o === 'brake' ? [0, 0.14].forEach(t => tone(740, 0.1, 'square', 0.05, t)) : o === 'lift' ? tone(392, 0.18, 'triangle', 0.09) : tone(523, 0.12, 'triangle', 0.05, 0, 784)),
     ok: () => { tone(660, 0.12); tone(990, 0.18, 'sine', 0.1, 0.1); },
     no: () => tone(220, 0.2, 'square', 0.04),
     pour: () => noise(1.2, { vol: 0.06, f: 900, f2: 500, q: 2 }),
@@ -79,7 +81,7 @@ export function createAudio(ui, { fast = false } = {}) {
     say(id) {
       const l = LINES[id];
       if (!l) return Promise.resolve();
-      const ms = Math.max(1600, l.text.split(/\s+/).length * 380);
+      const ms = Math.max(2200, 700 + l.text.split(/\s+/).length * 460);   // subtitle only: time to read it, not to say it
       const token = {}; speaking = { speaker: l.speaker, token };
       const done = () => { if (speaking?.token === token) speaking = null; };
       if (current) { const c = current; current = null; try { c.el?.pause(); } catch { /* gone */ } c.finish(); }

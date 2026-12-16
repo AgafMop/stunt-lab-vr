@@ -18,7 +18,7 @@ export { CRASH };
 export async function crashRun(ctx, scope, { belted, ride }) {
   const { engine, lab, loco } = ctx;
   const xr = engine.isXR(), desk = !xr;
-  const k = ctx.auto ? ctx.animSpeed : 1;
+  const k = ctx.animSpeed;                                                // 1 for students; the tests run it faster
   const dir = -1;                                                         // drives toward −x: the driver's side faces the tower
   const hitX = CRASH.impactX;                                             // world x of the car's nose at contact
   // everything this run puts in the world goes when the run ends (the second run starts clean)
@@ -31,9 +31,7 @@ export async function crashRun(ctx, scope, { belted, ride }) {
   ctx.track?.(car, 'crashCar');
   const model = car.children[0];                                          // the body dips on the impact (pitch about the front axle)
   const driver = makeDriver(ctx, 'bumper'); car.add(driver); own(() => driver.userData.dispose?.());
-  const parts = driver.userData.parts || null;
-  const base = { pos: driver.position.clone(), body: parts?.body?.rotation.x ?? 0, head: parts?.head?.rotation.x ?? 0,
-    arms: parts?.arms?.map(a => a.rotation.x) ?? [] };
+  const pose = bodyPose(driver);
   driver.userData.setMood?.('normal');
   car.userData.setInterior?.(true);                                       // no tinted glass between the camera and Bumper
 
@@ -91,10 +89,7 @@ export async function crashRun(ctx, scope, { belted, ride }) {
       if (camX == null || t < 0) camX = car.position.x;                    // tracks the car until the hit, then holds
       model.rotation.x = t > 0 ? -0.07 * Math.sin(Math.min(1, t / 0.35) * Math.PI) : 0;   // nose dives, settles
       // Bumper
-      driver.position.copy(base.pos); driver.position.z += s.u;
-      if (parts?.body) parts.body.rotation.x = base.body + s.th; else driver.rotation.x = s.th * 0.6;
-      if (parts?.head) parts.head.rotation.x = base.head + s.ph;
-      parts?.arms?.forEach((a, i) => { a.rotation.x = base.arms[i] - Math.min(1.1, s.th * 1.4 + Math.max(0, s.ph) * 0.4); });
+      pose(s);
       belt.update(s);
       bag.update(t);
       props.update(dt * k * slow);
@@ -110,6 +105,19 @@ export async function crashRun(ctx, scope, { belted, ride }) {
   if (ride || desk) { loco.follow(null); await loco.goTo('tower', { fade: false }); }
   await engine.fade(0, 300);
   loco.lock(false);
+}
+
+/** Bumper's seated body, driven by the dummy model's state { u, th, ph } → apply(s). */
+export function bodyPose(driver) {
+  const parts = driver.userData.parts || null;
+  const base = { pos: driver.position.clone(), body: parts?.body?.rotation.x ?? 0, head: parts?.head?.rotation.x ?? 0,
+    arms: parts?.arms?.map(a => a.rotation.x) ?? [] };
+  return s => {
+    driver.position.copy(base.pos); driver.position.z += s.u;
+    if (parts?.body) parts.body.rotation.x = base.body + s.th; else driver.rotation.x = s.th * 0.6;
+    if (parts?.head) parts.head.rotation.x = base.head + s.ph;
+    parts?.arms?.forEach((a, i) => { a.rotation.x = base.arms[i] - Math.min(1.1, s.th * 1.4 + Math.max(0, s.ph) * 0.4); });
+  };
 }
 
 // ---------- the set: a wall of crash barrels in front of a concrete block, dust, flying barrels ----------
@@ -189,7 +197,7 @@ function crashSet(ctx, hitX, dir) {
 }
 
 // ---------- the seatbelt: flat webbing through anchor points that move with Bumper ----------
-function seatBelt(car, driver, belted) {
+export function seatBelt(car, driver, belted) {
   const g = new THREE.Group(); g.name = 'seatBelt'; car.add(g);
   const web = new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.85 });
   const metal = new THREE.MeshStandardMaterial({ color: 0xc9ced6, metalness: 0.9, roughness: 0.3 });
@@ -231,7 +239,7 @@ function seatBelt(car, driver, belted) {
 }
 
 // ---------- the airbag: bursts out of the steering wheel in ~30 ms, deflates after ~0.4 s ----------
-function airbag(car) {
+export function airbag(car) {
   const wheel = car.getObjectByName('wheel');
   const g = new THREE.Group(); g.name = 'airbag';
   const geo = new THREE.SphereGeometry(0.3, 24, 16);
@@ -245,6 +253,7 @@ function airbag(car) {
   let fired = -1;
   return {
     fire() { fired = 0; g.visible = true; },
+    reset() { fired = -1; g.visible = false; },
     update(t) {
       if (fired < 0 || t < 0) return;
       const s = t < 0.03 ? 0.05 + 0.95 * (t / 0.03) : t < 0.4 ? 1 : Math.max(0.55, 1 - (t - 0.4) * 1.2);
@@ -271,7 +280,7 @@ function recTag() {
 }
 
 // ---------- the crash, heard: a deep boom (slowed, like the picture), a crunch and plastic barrels ----------
-function crashSound(audio) {
+export function crashSound(audio) {
   const a = audio?.unlock?.(); if (!a) return;
   const now = a.currentTime;
   const out = a.createGain(); out.gain.value = 0.9; out.connect(a.destination);

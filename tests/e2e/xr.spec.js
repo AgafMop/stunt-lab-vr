@@ -2,6 +2,7 @@
 // VR from the boot screen like on the real device (standing or seated, controllers), and we read where the head is and
 // what is in front of it. Desktop-mode tests never caught the 2026-11-18 headset failure; these do.
 import { test, expect } from '@playwright/test';
+import { toTheCar } from './student.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -49,6 +50,7 @@ test.describe('xr:', () => {
     await page.waitForFunction(() => window.__ctx.introPhase === 'done');
     await page.waitForTimeout(3000);
     await snap('2-after-skip');
+    await toTheCar(page);
     await page.waitForFunction(() => window.__ctx.taskLog?.at(-1) === 'race_steer_r', null, { timeout: 60_000 }).catch(() => {});
     await page.waitForTimeout(1500);
     const p = await snap('3-race-start');
@@ -68,6 +70,7 @@ test.describe('xr:', () => {
     await headset(page, { eyeY: 1.65 });
     await page.goto('/?test&fresh&seed=42&only=race');
     await page.click('#enterVR');
+    await toTheCar(page);
     await page.waitForFunction(() => window.__ctx?.taskLog?.at(-1) === 'race_steer_r', null, { timeout: 60_000 });
     const head = (await pose(page)).head[1];
     expect(Math.abs(await eyesDrawnAt(page) - head)).toBeLessThan(0.05);
@@ -87,7 +90,7 @@ function eyesDrawnAt(page) {
 // The whole game in the emulated headset (standing student, self-play): a screenshot from the eyes at every new task,
 // and where the glowing click target and the task card are relative to the gaze (deg: + = left / up).
 test('xr: full game in the headset — every task in view', async ({ page }) => {
-  test.setTimeout(600_000);
+  test.setTimeout(1_500_000);                              // three more chapters since 2026-12
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -97,7 +100,7 @@ test('xr: full game in the headset — every task in view', async ({ page }) => 
   await page.waitForFunction(() => window.__ctx?.engine.isXR());
   const report = [];
   let seen = 0;
-  for (let t = 0; t < 1500; t++) {
+  for (let t = 0; t < 4500; t++) {
     const st = await page.evaluate(() => ({ n: window.__ctx.taskLog.length, done: !!window.__gameDone }));
     if (st.n > seen) {
       seen = st.n;
@@ -224,6 +227,7 @@ test('xr: the race starts in the driver\'s seat with a steering check (right, th
   await headset(page, { eyeY: 1.2 });
   await page.goto('/?test&fresh&seed=42&only=race');
   await page.click('#enterVR');
+  await toTheCar(page, 200_000);
   await page.waitForFunction(() => window.__ctx?.taskLog?.at(-1) === 'race_steer_r', null, { timeout: 90_000 });
   const s0 = await wheelState(page);
   expect(s0.view).toBe('cockpit');
@@ -238,10 +242,11 @@ test('xr: the race starts in the driver\'s seat with a steering check (right, th
 });
 
 test('xr: the race cockpit within the Quest budget (full world, five rivals on the grid, the gloves)', async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(420_000);
   await headset(page, { eyeY: 1.2 });
   await page.goto('/?test&fresh&seed=42&only=race&world=full');
   await page.click('#enterVR');
+  await toTheCar(page, 200_000);
   await page.waitForFunction(() => window.__ctx?.taskLog?.at(-1) === 'race_steer_r' && window.__ctx.engine.fadeLevel() < 0.05, null, { timeout: 200_000 });
   await page.waitForTimeout(1500);
   const b = await page.evaluate(() => new Promise(res => {             // a real XR frame, per eye (the guideline's unit)

@@ -1,16 +1,19 @@
 // Shared pieces of every strip chapter (main experiment, surfaces, the stunt):
 //   stripRun()    one scripted run (stripPlan.js): accelerate → gate (signal) → reaction metres → brake → stop exactly at
 //                 the model's distance; surfaces dry / wet / sand / oil, the sprinkler accident, a driver in the seat,
-//                 optional ride-along, and the cliff (over the edge → parachute → down into the canyon)
+//                 optional ride-along
 //   choose()      picture-less choice cards on a board (glow until picked; ?auto picks autoValue)
 //   readDistance() the drone's zoom of the ruler + the 5 reading chips (repeat until right)
 //   clapper()     the film clapper prop
 import * as THREE from 'three';
 import { planStripRun } from '../game/stripPlan.js';
 import { createCliffDrive, CLIFF } from '../game/cliffDrive.js';
+import { WHY } from '../game/script.js';
 import { STRIP, RIM_X } from '../world/layout.js';
 import { row, board } from './kit.js';
 import { createBumper } from '../world/bumper.js';
+import { createCarSound } from '../core/carSound.js';
+import { cliffCrash } from './cliffCrash.js';
 
 export const FRONT = 1.35;                     // front axle ahead of the car's origin (makeCar)
 export const num = s => `⁦${s}⁩`;
@@ -95,39 +98,16 @@ export function makeDriver(ctx, kind) {
   return g;
 }
 
-/** A big bright-orange parachute (the film's) that opens out of the car's roof. */
-function parachute() {
-  const g = new THREE.Group();
-  const canopy = new THREE.Mesh(new THREE.SphereGeometry(2.6, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2.6),
-    new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.7, side: THREE.DoubleSide }));
-  canopy.position.y = 4.2; g.add(canopy);
-  const lines = []; for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2; lines.push(new THREE.Vector3(0, 1.3, 0), new THREE.Vector3(Math.cos(a) * 2.3, 4.6, Math.sin(a) * 2.3)); }
-  g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lines), new THREE.LineBasicMaterial({ color: 0xffffff })));
-  g.scale.setScalar(0.05);
-  return g;
-}
-
-/** One frame of a car falling off the lip: a short free fall, the chute opens, it drifts down. True when done. */
-function stepFall(fall, dt, car, chute) {
-  fall.t += dt;
-  const open = fall.t > 0.7;
-  fall.vy -= (open ? 2.0 : 9.8) * dt; if (open) { fall.vy = Math.max(fall.vy, -3.2); fall.vx *= Math.exp(-1.2 * dt); }
-  fall.x += fall.vx * dt; fall.y += fall.vy * dt;
-  car.position.set(fall.x, fall.y, STRIP.z); car.rotation.z = open ? Math.sin(fall.t * 1.3) * 0.08 : -Math.min(0.5, fall.t * 0.9);
-  if (open) chute.scale.setScalar(Math.min(1, chute.scale.x + dt * 1.8));
-  return fall.t > 4.5;
-}
-
 /**
  * One scripted run. kmh: gate speed; brake: braking metres; react: metres at full speed after the gate (signal) before
  * braking; surface: what the layer shows ('sprinkler' = the accident: the sprinkler sprays as the car arrives);
- * driver: 'bumper' | 'roni' | null; rideAlong: the student rides in the passenger seat; cliff: the run may go over
- * the edge (stunt). Resolves { car, stop (ruler m of the front axle), fell }.
+ * driver: 'bumper' | 'roni' | null; rideAlong: the student rides in the passenger seat.
+ * Resolves { car, stop (ruler m of the front axle) }.
  */
-export async function stripRun(ctx, scope, { kmh, brake, react = 0, surface = 'dry', driver = 'bumper', rideAlong = false, cliff = false, color = 0xf07a1a, slowMo = 1, speed = 1, zero = STRIP.gateX, onTick = null }) {
+export async function stripRun(ctx, scope, { kmh, brake, react = 0, surface = 'dry', driver = 'bumper', rideAlong = false, color = 0xf07a1a, slowMo = 1, speed = 1, zero = STRIP.gateX, onTick = null }) {
   const { engine, lab, loco } = ctx;
   const speedK = (ctx.auto ? ctx.animSpeed : 1) * speed;              // speed > 1: the crew's time-lapse runs
-  const plan = planStripRun({ kmh, brake, react, edge: cliff ? RIM_X - 0.3 - zero : null });   // the lip, in metres from `zero`
+  const plan = planStripRun({ kmh, brake, react });
   const car = scope.add(lab.makeCar(color));
   car.rotation.y = Math.PI / 2;                                    // heading +x along the strip
   const setFront = m => car.position.set(zero + m - FRONT, 0, STRIP.z);           // zero: where the brake point (gate) is
@@ -153,11 +133,10 @@ export async function stripRun(ctx, scope, { kmh, brake, react = 0, surface = 'd
     scope.add(() => { ctx.rideCar = null; if (loco.following) { loco.follow(null); loco.goTo('tower', { fade: false }); } loco.lock(false); });
     await engine.fade(0, 250);
   }
-  let fell = false;
+  const sound = carSound(ctx, rideAlong ? 1 : 0.45); scope.add(() => sound?.stop());
   const rigStart = engine.rig.position.clone();
   await scope.guard(new Promise(res => {
-    let t = 0, fall = null;
-    const chute = cliff ? parachute() : null;
+    let t = 0;
     const off = engine.onFrame(dt => {
       const brakingNow = t > 0 && plan.frontAt(t) > plan.brakeAt;
       t += dt * speedK * (brakingNow ? slowMo : 1);
@@ -166,14 +145,8 @@ export async function stripRun(ctx, scope, { kmh, brake, react = 0, surface = 'd
         if (f > -25 && !spr.userData.on) { spr.userData.on = true; spr.userData.spray(true); }
         wetLater.material.opacity = Math.min(0.5, wetLater.material.opacity + dt * 0.6);
       }
-      if (plan.over && t >= plan.over.t) {                         // over the edge: fly, chute, drift down
-        if (!fall) { fall = { t: 0, x: car.position.x, y: 0, vx: plan.over.speed, vy: 0 }; fell = true; car.add(chute); ctx.audio.sfx?.('whoosh'); }
-        const ended = stepFall(fall, dt * speedK, car, chute);
-        loco.applyFollow();
-        if (ended) { off(); res(); }
-        return;
-      }
       setFront(plan.frontAt(t));
+      sound?.update({ speed: plan.speedAt(t), surface: surface === 'sprinkler' ? 'wet' : surface, latG: 0, sliding: 0 }, { throttle: brakingNow ? 0 : 0.7, brake: brakingNow && t < plan.duration ? 1 : 0 }, dt);
       onTick?.(t, plan, car, driverObj);
       loco.applyFollow();
       if (rideAlong && ctx.stripRun) {                             // comfort audit: the rig moves level with the car
@@ -184,6 +157,7 @@ export async function stripRun(ctx, scope, { kmh, brake, react = 0, surface = 'd
     });
     scope.add(off);
   }));
+  sound?.stop();
   if (spr) spr.userData.spray(false);
   ctx.audio.sfx('ok');
   if (rideAlong) {
@@ -194,11 +168,14 @@ export async function stripRun(ctx, scope, { kmh, brake, react = 0, surface = 'd
     await engine.fade(0, 250);
   }
   loco.lock(false);
-  return { car, stop: fell ? null : plan.stop, fell, plan };
+  return { car, stop: plan.stop, plan };
 }
 
 // ---------- the student drives to the line (cliffDrive.js) ----------
 export const LINE_X = STRIP.endX - 3;                      // the painted stop line before the cliff (world x)
+
+/** The car's engine, tyres and brakes (silent with ?mute). */
+const carSound = (ctx, volume = 1) => (ctx.params?.has('mute') ? null : createCarSound(ctx.audio, { volume }));
 
 /** Brake pressed now: any trigger in the headset; S / ↓ / Space or the mouse on the desktop. */
 function brakeInput(ctx) {
@@ -219,8 +196,8 @@ function brakeInput(ctx) {
 /**
  * The student in the driver's seat of the strip car: it speeds up to `kmh` by itself and holds it; one press of the
  * brake stops it with the road's deceleration (`brake` m from `kmh`). lamp: metres before the line where the red lamp
- * lights as the front passes it (the big shot); passenger: 'roni' beside the student. Over the lip: a fade, and the
- * fall (chute) is watched from the tower. ?auto presses at the front position `autoPressAt`. ready(): awaited once
+ * lights as the front passes it (the big shot); passenger: 'roni' beside the student. Over the lip: the
+ * student falls with the car and then sees the crash from outside (cliffCrash.js). ?auto presses at the front position `autoPressAt`. ready(): awaited once
  * seated, before the car moves.
  * Resolves { stop (m past the line), fell, brakeX, reaction (s from the lamp to the press), early }.
  */
@@ -249,6 +226,7 @@ export async function driveToLine(ctx, scope, { kmh = 70, brake, surface = 'dry'
   const signal = on => { gantry.userData.on(on); lampObj?.userData.on(on); };
   const brk = brakeInput(ctx); scope.add(() => brk.dispose());
   ctx.cliffState = s;                                           // tests read the live run
+  const sound = ctx.cliffSound = carSound(ctx); scope.add(() => sound?.stop());
 
   // into the driver's seat
   const seat = car.getObjectByName('seat'), eye = new THREE.Vector3();
@@ -283,6 +261,8 @@ export async function driveToLine(ctx, scope, { kmh = 70, brake, surface = 'dry'
         if (lampObj && lampT == null && s.x >= -lamp) { lampT = s.t; signal(true); ctx.cliffLit = true; }
       }
       setFront(s.x);
+      const braking = s.phase === 'brake';
+      sound?.update({ speed: s.v, surface, latG: 0, sliding: 0 }, { throttle: braking || s.phase === 'stopped' ? 0 : s.v < d.vT - 0.1 ? 0.85 : 0.3, brake: braking ? 1 : 0 }, dt);
       loco.applyFollow();
       if (s.phase === 'over') { off(); res(); }
       if (s.phase === 'stopped') { stopT ??= performance.now(); if (performance.now() - stopT > 900 / k) { off(); res(); } }
@@ -293,20 +273,13 @@ export async function driveToLine(ctx, scope, { kmh = 70, brake, surface = 'dry'
   const out = { stop: s.x, fell, brakeX: s.brakeX, reaction: lampT != null && s.brakeT != null && s.brakeT >= lampT ? (s.brakeT - lampT) : null,           // sim seconds (= real ones unless ?auto)
     early: lamp != null && s.brakeT != null && (lampT == null || s.brakeT < lampT) };
   if (fell) {
-    // first-person over the edge is no fun in a headset: cut to the tower at the lip and watch the car go
-    const lipX = car.position.x, v = s.overSpeed;
+    await cliffCrash(ctx, scope, { car, speed: s.overSpeed, front: FRONT, sound, k });
     await leave();
-    const chute = parachute(); car.add(chute);
-    ctx.audio.sfx?.('whoosh');
-    const fall = { t: 0, x: lipX, y: 0, vx: v, vy: 0 };
-    await scope.guard(new Promise(res => {
-      const off = engine.onFrame(dt => { if (stepFall(fall, Math.min(dt, 0.1) * k, car, chute)) { off(); res(); } });
-      scope.add(off);
-    }));
   } else {
     ctx.audio.sfx('ok');
     await leave();
   }
+  sound?.stop();
   signal(false);
   for (const o of take) o.removeFromParent();
   ctx.cliffState = null; ctx.cliffLit = false;
@@ -350,9 +323,16 @@ export function redLamp() {
 
 // ---------- choosing and reading ----------
 /** Picture-less choice cards on a board; resolves the chosen value. ?auto picks `autoValue`. */
+/** What ?auto presses: the right card — with ?wrongfirst, each question once wrong first (the tests of the explanations). */
+export function autoPick(ctx, values, right) {
+  const key = `${ctx.taskLog?.at(-1)}:${values.join()}`, done = (ctx.wrongDone ||= new Set());
+  if (!ctx.params?.has('wrongfirst') || done.has(key)) return right;
+  done.add(key);
+  return values.find(v => v !== right) ?? right;
+}
+
 export async function choose(ctx, scope, g, items, autoValue, { y = 0, w = 0.26, h = 0.14, viewDist = 1.2 } = {}) {
   const { ui } = ctx;
-  for (const ch of [...g.children]) if (ch.userData.choice) g.remove(ch);
   let pick; const chosen = new Promise(res => { pick = res; });
   const cards = items.map(([value, label]) => {
     const c = scope.add(ui.card({ w, h, label, name: 'choice', viewDist, onSelect: cc => { ctx.audio.sfx('click'); for (const x of cards) x.setState(x === cc ? 'sel' : 'off'); pick(value); } }));
@@ -362,12 +342,14 @@ export async function choose(ctx, scope, g, items, autoValue, { y = 0, w = 0.26,
   row(g, cards, { y });
   const glowOffs = cards.map(c => ctx.attention?.(c.mesh) ?? (() => {}));
   scope.add(() => glowOffs.forEach(f => f()));
-  const i = items.findIndex(([v]) => v === autoValue);
-  if (ctx.auto) setTimeout(() => ctx.input.select(cards[Math.max(0, i)].mesh), 300);
+  if (ctx.auto) {
+    const want = autoPick(ctx, items.map(([v]) => v), autoValue);
+    setTimeout(() => ctx.input.select(cards[Math.max(0, items.findIndex(([v]) => v === want))].mesh), 300);
+  }
   const value = await scope.guard(chosen);
   glowOffs.forEach(f => f());
   await scope.wait(250);
-  for (const c of cards) g.remove(c.mesh);
+  for (const c of cards) c.dispose();                            // gone for the pointer too, not only for the eye
   return value;
 }
 
@@ -386,8 +368,8 @@ export async function readDistance(ctx, scope, distance, { say = true } = {}) {
     tries++;
     const read = await choose(ctx, scope, g2, options.map(x => [x, `${num(x.toFixed(1))} מ׳`]), distance, { y: -0.12, w: 0.16, h: 0.1 });
     if (read === distance) break;
-    ctx.audio.sfx('no');
-    await scope.say('strip_wrong');
+    const { explain } = await import('./teach.js');                  // (teach.js uses choose() from here)
+    await explain(ctx, scope, WHY.strip_read, { hide: g2, say: 'strip_wrong' });
   }
   g2.visible = false;
   return tries;

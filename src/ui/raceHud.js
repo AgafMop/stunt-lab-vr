@@ -3,6 +3,7 @@
 //   top-left — lap timer, the gap to Bumper and how much of the lap is done. A finish card at the end.
 // Pure presentation: the race chapter calls show/update/finish/hide.
 import * as THREE from 'three';
+import { COACH } from '../game/script.js';
 
 const CSS = `
 #raceHud { position:fixed; inset:0; pointer-events:none; z-index:5; font-family:Heebo, "Segoe UI", sans-serif; color:#eef2f8; }
@@ -36,6 +37,8 @@ const CSS = `
 #startLights .times b.empty { color:#56637a; }
 #startLights .lbl { display:inline-block; color:#ffb347; font-size:16px; font-weight:700; margin-top:8px; padding:3px 14px; border-radius:999px; background:rgba(8,12,20,.85); }
 #startLights .lbl + .times { display:flex; justify-content:center; }
+#raceCoach { position:fixed; left:50%; top:136px; transform:translateX(-50%); z-index:6; pointer-events:none; min-width:210px; text-align:center; padding:8px 26px; border-radius:999px; font:800 30px Heebo, "Segoe UI", sans-serif; color:#0b0f18; background:#7cf0a2; box-shadow:0 8px 26px rgba(0,0,0,.4); }
+#raceCoach.gas { font-size:20px; min-width:120px; opacity:.85; } #raceCoach.lift { background:#ffc94d; } #raceCoach.brake { background:#ff4a3d; color:#fff; }
 @media (max-width: 760px) { #raceHud .map { width:150px; height:150px; } #raceHud .map canvas { width:150px; height:150px; } #raceHud .speedo { transform:scale(.8); transform-origin:bottom right; } }
 `;
 
@@ -61,6 +64,22 @@ function dashDisplay(ui, car3d) {
     set(v) { st = v; const now = performance.now(); if (now - last > 120) { last = now; p.redraw(); } },
     dispose() { p.mesh.removeFromParent(); p.dispose?.(); },
   };
+}
+
+const COACH_COLOR = { gas: ['#7cf0a2', '#0b0f18'], lift: ['#ffc94d', '#0b0f18'], brake: ['#ff4a3d', '#ffffff'] };
+/** The headset's coach: a short order on the windshield, over the road and under the subtitles (they start 20° up). */
+function coachSign(ui, car3d) {
+  let o = null;
+  const p = ui.panel({ w: 0.42, h: 0.1, ppm: 900, viewDist: 1.4, name: 'raceCoach', depthTest: false, draw(c, W, H) {
+    if (!o) return;
+    ui.rr(c, 3, 3, W - 6, H - 6, H / 2.2); c.fillStyle = COACH_COLOR[o][0]; c.fill(); c.fillStyle = COACH_COLOR[o][1];
+    ui.fitText(c, COACH[o], { x: 24, y: 6, w: W - 48, h: H - 12, maxPx: H * 0.6, minPx: ui.minPx(900, 1.4), font: ui.FONT, weight: 800 });
+  } });
+  const s = car3d.getObjectByName('seat').position, a = 14 * Math.PI / 180;
+  p.mesh.position.set(s.x, s.y + 1.4 * Math.sin(a), s.z + 1.4 * Math.cos(a));
+  { const k = new THREE.Object3D(); k.position.copy(p.mesh.position); k.lookAt(s.x, s.y, s.z); p.mesh.quaternion.copy(k.quaternion); }
+  p.mesh.renderOrder = 61; p.mesh.userData.ui = true; car3d.add(p.mesh);
+  return { set(v) { o = v; p.mesh.visible = !!v; p.redraw(); }, dispose() { p.mesh.removeFromParent(); p.dispose(); } };
 }
 
 export function createRaceHud(engine) {
@@ -113,7 +132,8 @@ export function createRaceHud(engine) {
     g.fillStyle = col; g.strokeStyle = '#0b0f18'; g.lineWidth = 3; g.fill(); g.stroke(); g.restore();
   }
 
-  let dash = null;
+  const coachEl = document.createElement('div'); coachEl.id = 'raceCoach'; coachEl.hidden = true; document.body.appendChild(coachEl);
+  let dash = null, sign = null;
   const hud = {
     /** Start lights on desktop: show(true/false), lit(n), times([s, …], slots). */
     lights: {
@@ -128,9 +148,12 @@ export function createRaceHud(engine) {
       },
     },
     /** The headset version (call once the car exists): a dash display. */
-    attachXR(ui, car3d) { dash?.dispose(); dash = dashDisplay(ui, car3d); },
+    attachXR(ui, car3d) { dash?.dispose(); dash = dashDisplay(ui, car3d); sign?.dispose(); sign = coachSign(ui, car3d); },
+    /** The coach's order: 'gas' | 'lift' | 'brake' | null (nothing). */
+    coach(o) { sign?.set(o); coachEl.hidden = !o || engine.isXR(); coachEl.className = o ?? ''; coachEl.textContent = o ? COACH[o] : '';
+      const task = document.getElementById('task')?.getBoundingClientRect(); coachEl.style.top = `${Math.max(136, Math.round(task?.bottom ?? 0) + 10)}px`; },   // under the task banner, however many lines it has
     show(tr) { if (engine.isXR()) return; track = tr; drawBase(); root.hidden = false; $('.finish').classList.remove('on'); },
-    hide() { root.hidden = true; dash?.dispose(); dash = null; },
+    hide() { root.hidden = true; coachEl.hidden = true; dash?.dispose(); dash = null; sign?.dispose(); sign = null; },
     /** place/of: the student's position in the field; rivals: [{ x, z, heading, color }] for the mini-map. */
     update({ t, progress, ghost, length, speed, car, ghostPos, place, of, rivals = [] }) {
       const placeTxt = place ? `מקום ⁦${place}⁩ מתוך ⁦${of}⁩` : null;

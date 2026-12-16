@@ -9,9 +9,10 @@ import path from 'node:path';
 
 const IWER = fs.readFileSync(path.resolve('node_modules/iwer/build/iwer.min.js'), 'utf8');
 const SHOTS = '.superpowers/xr-overlap';
-const CHAPTERS = ['intro', 'race', 'cliff', 'belt', 'plan', 'strip', 'graph', 'surfaces', 'stunt', 'road', 'end'];
+const CHAPTERS = ['intro', 'race', 'cliff', 'belt', 'force', 'tyre', 'ice', 'plan', 'strip', 'graph', 'surfaces', 'stunt', 'road', 'end'];
 // + a student who stood (eye 1.65) with the head turned to read the task card (50° left) and past it (75°)
 const RUNS = [...CHAPTERS.map(ch => ({ ch, tag: ch })), { ch: 'plan', tag: 'plan-turned50', yaw: 50, eyeY: 1.65 }, { ch: 'graph', tag: 'graph-turned75', yaw: 75, eyeY: 1.65 },
+  ...['belt', 'force', 'tyre', 'ice'].map(ch => ({ ch, tag: `${ch}-wrong`, q: '&wrongfirst' })),   // the explanation cards
   { ch: 'stunt', tag: 'stunt-retry', q: '&stuntpress=late' }];   // the retry screen: the last take's card over the lamp choice
 
 for (const { ch, tag, yaw = 0, eyeY = 1.2, q = '' } of RUNS) {

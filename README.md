@@ -20,14 +20,21 @@ npx playwright test -g "full game"
 ```
 
 ## The experiment (chapters, `src/game/config.js` → CHAPTERS)
-0. **intro** — the opening film. 1. **race** — view choice, 3 start-light drills (YOUR reaction time, explained: metres
-"blind" at 50 km/h), one lap of the 1.9 km circuit against Bumper (chase camera on desktop, V = driver's seat; blended steering help only in the headset, `?assist=off|light`). 2. **belt** — the dummy with/without a belt (Newton 1,
-ride next to Bumper), the tyre zoom with force arrows (Newton 2/3), "who stops the car? the road". 3. **plan** —
-hypothesis sentence, matching graph, variable sorting. 4. **strip** — the main experiment: 3 repeats at 40, picked
-speeds by the crew, the sprinkler outlier (disqualify). 5. **graph** — ×2 speed → ×4 braking from your data,
-hypothesis supported or not, energy cubes. 6. **surfaces** — dry / wet / sand / oil at 70, ranking. 7. **stunt** —
-reaction + braking place the red lamp; Roni drives; the cliff + parachute if wrong. 8. **road** — rain, phone, tyres,
-self-driving. Then the summary in your own numbers.
+0. **intro** — the opening film. 1. **race** — why we drive (card), 3 start-light drills (YOUR reaction time, explained:
+metres "blind" at 50 km/h), one lap of the 1.9 km circuit against Bumper and four drivers, with a live coach (gas / lift /
+brake, `src/game/coach.js`; chase camera on desktop, V = driver's seat; blended steering help only in the headset,
+`?assist=off|light`), then what the race had to do with the laws. 2. **cliff** — drive to the cliff and brake by eye; too
+late = a real fall with the car (`cliffCrash.js`). 3. **belt** — Newton 1: the dummy with/without a belt, then both side by
+side, very slowly. 4. **force** — Newton 2: double the force, double the mass. 5. **tyre** — Newton 3: tyre and road, in
+steps; one force versus the net force. 6. **ice** — the same braking on dry road and on ice. 7. **plan** — hypothesis
+sentence, matching graph, variable sorting. 8. **strip** — the main experiment: 3 repeats at 40, picked speeds by the crew,
+the sprinkler outlier (disqualify). 9. **graph** — ×2 speed → ×4 braking from your data, hypothesis supported or not, energy
+cubes. 10. **surfaces** — dry / wet / sand / oil at 70, ranking. 11. **stunt** — reaction + braking place the red lamp; Roni
+drives; the fall if wrong. 12. **road** — rain, phone, tyres, self-driving. Then the summary in your own numbers.
+
+Teaching at the student's pace (`src/chapters/teach.js`, `src/ui/lawCard.js`): the law stays on the screen, demonstrations
+pause and replay, every wrong answer gets a written explanation and another try, every stage ends with a written conclusion
+that can be read again under "מה למדנו". `?auto&wrongfirst` answers those questions wrong once first.
 `?only=<chapter>` plays one chapter with earlier results filled in; `?demo` "next stage" fills a skipped chapter.
 `?quality=quest` turns off the PC showcase tier (bloom, film grade, 4096 shadows), which is on for desktop by default.
 
@@ -44,7 +51,7 @@ self-driving. Then the summary in your own numbers.
 - "The task now" (`TASKS` in `src/game/script.js`, shown by `src/ui/guide.js`): a banner on desktop; in the headset a
   card ≈30° left / ≈10° above the eyes on the tower, and on the dash face (below the sight line) while driving.
 - `ctx.attention(obj)` glows softly around what to click; `scope.waitSelect` does it automatically.
-- Every line is voiced (`node tools/voices.mjs`; voices: Laura = Dana, Lily = Roni, Liam = Bumper).
+- Lines are voiced; a line without a recording shows as text only, for longer (`node tools/voices.mjs`; voices: Laura = Dana, Lily = Roni, Liam = Bumper).
 
 ## Controls
 | | Headset | Desktop |

@@ -21,6 +21,9 @@ import * as chCliff from './chapters/ch_cliff.js';
 import * as chStrip from './chapters/ch_strip.js';
 import * as chIntro from './chapters/ch_intro.js';
 import * as chBelt from './chapters/ch_belt.js';
+import * as chForce from './chapters/ch_force.js';
+import * as chTyre from './chapters/ch_tyre.js';
+import * as chIce from './chapters/ch_ice.js';
 import * as chPlan from './chapters/ch_plan.js';
 import * as chGraph from './chapters/ch_graph.js';
 import * as chSurfaces from './chapters/ch_surfaces.js';
@@ -28,13 +31,14 @@ import * as chStunt from './chapters/ch_stunt.js';
 import * as chRoad from './chapters/ch_road.js';
 import { createIntroVideo, primeIntroVideo } from './lab/introCinema.js';
 import { createGuide } from './ui/guide.js';
+import { createLawCard } from './ui/lawCard.js';
 import { createRaceHud } from './ui/raceHud.js';
 import { createBumper, loadBumperModel } from './world/bumper.js';
 import { enablePcQuality } from './world/pcQuality.js';
 import { DECK_Y } from './world/layout.js';
 
-const CH = { intro: chIntro, race: chRace, cliff: chCliff, belt: chBelt, plan: chPlan, strip: chStrip, graph: chGraph, surfaces: chSurfaces, stunt: chStunt, road: chRoad, end: chEnd };
-const CH_NAMES = { intro: 'פתיחה', race: 'מבחן הקבלה', cliff: 'מבחן הצוק', belt: 'למה חגורה?', plan: 'תכנון המחקר', strip: 'הניסוי המרכזי', graph: 'הגרף והגילוי', surfaces: 'המשטחים', stunt: 'הצילום הגדול', road: 'מהסט לכביש', end: 'סיכום' };
+const CH = { intro: chIntro, race: chRace, cliff: chCliff, belt: chBelt, force: chForce, tyre: chTyre, ice: chIce, plan: chPlan, strip: chStrip, graph: chGraph, surfaces: chSurfaces, stunt: chStunt, road: chRoad, end: chEnd };
+const CH_NAMES = { intro: 'פתיחה', race: 'מבחן הקבלה', cliff: 'מבחן הצוק', belt: 'החוק הראשון: למה חגורה?', force: 'החוק השני: כוח ומסה', tyre: 'החוק השלישי: צמיג וכביש', ice: 'בלימה על קרח', plan: 'תכנון המחקר', strip: 'הניסוי המרכזי', graph: 'הגרף והגילוי', surfaces: 'המשטחים', stunt: 'הצילום הגדול', road: 'מהסט לכביש', end: 'סיכום' };
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
@@ -82,7 +86,7 @@ if (TEST) {
   // each visible panel → its screen rectangle; a pair overlapping by > 4 % of the smaller one is logged once per chapter.
   // A panel lying on a bigger panel of the same group (a card on its board's backing) is part of that board, not a clash.
   ctx.uiOverlaps = []; const seenOv = new Set(); let ovT = 0;
-  const corner = new THREE.Vector3();
+  const corner = new THREE.Vector3(), eyeAt = new THREE.Vector3();
   const rectOf = (m, cam) => {
     const { width: w, height: h } = m.geometry.parameters; let x0 = 1, x1 = -1, y0 = 1, y1 = -1;
     for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
@@ -119,10 +123,26 @@ if (TEST) {
       const names = [A.m.userData.panel, B.m.userData.panel].sort();
       const key = `${game.s.chapter}|${names.join('|')}`;
       if (seenOv.has(key)) continue; seenOv.add(key);
-      ctx.uiOverlaps.push({ chapter: game.s.chapter, task: ctx.taskLog?.at(-1) ?? null, film: ctx.introPhase === 'video', a: names[0], b: names[1], frac: +frac.toFixed(2), xr: engine.isXR() });
+      ctx.uiOverlaps.push({ chapter: game.s.chapter, task: ctx.taskLog?.at(-1) ?? null, film: ctx.introPhase === 'video', a: names[0], b: names[1], frac: +frac.toFixed(2), xr: engine.isXR(),
+        fade: +engine.fadeLevel().toFixed(2), dist: [A, B].map(o => +o.m.getWorldPosition(corner).distanceTo(eyeAt.setFromMatrixPosition(cam.matrixWorld)).toFixed(1)) });   // m from the eye
     }
   });
   window.__ctx = ctx;
+}
+if (TEST) {
+  // every select made in code (?auto) must be one the student could make: the pointer ray at the target's centre has to
+  // reach it, not an old card or another button. A console error fails the test that meets it.
+  ctx.clickBlocked = [];
+  const select = input.select;
+  input.select = obj => {
+    const hit = input.probe(obj);
+    if (hit && hit !== obj) {
+      const name = o => o.userData.panel || o.name || o.type;
+      ctx.clickBlocked.push({ want: name(obj), got: name(hit), chapter: game.s.chapter });
+      console.error(`click blocked: ${name(obj)} is behind ${name(hit)}`);
+    }
+    return select(obj);
+  };
 }
 const saved = !params.has('only') && !params.has('fresh') ? storage.get(SAVE_KEY) : null;
 
@@ -162,6 +182,7 @@ const $ = id => document.getElementById(id);
 async function boot() {
   ctx.lab = await loadStuntSet(engine);
   { const g = createGuide(ctx); ctx.task = g.task; ctx.attention = g.attention; ctx.taskLog = []; }
+  ctx.law = createLawCard(ctx);
   ctx.raceHud = createRaceHud(engine);
   // the PC showcase tier (desktop): bloom, film grade, 4096 shadows. Never in ?test (unless ?quality=pc), never in XR.
   const q = params.get('quality');
@@ -219,6 +240,9 @@ async function start(vr) {
   }
   if (ctx.started) return;        // re-entering VR after the headset slept: never start a second game
   ctx.started = true;
+  if (params.has('fresh')) {        // "start over" is for this start only: a later refresh must find the save
+    const u = new URL(location.href); u.searchParams.delete('fresh'); history.replaceState(null, '', u);
+  }
   ui.wristMeter(game, { label: METER.label, max: METER.start, low: METER.low });
   ctx.ready = true;
   if (params.has('nogame')) return;
@@ -261,7 +285,8 @@ function skipFill(id) {
     game.s.flags.lapDone = true;
   }
   if (id === 'cliff') game.s.cliffTest ??= { verdict: 'skipped' };
-  if (id === 'belt') { game.s.flags.beltFirst ??= 'belt'; game.s.flags.tyreTries ??= 1; }
+  if (id === 'belt') game.s.flags.beltFirst ??= 'belt';
+  for (const note of { belt: ['first'], force: ['second'], tyre: ['third', 'net'], ice: ['ice'], graph: ['graph'], surfaces: ['surfaces'] }[id] ?? []) ctx.law?.learn(note);
   if (id === 'plan') game.s.hypothesis ??= { pred: 'x2', graph: 'line' };
   if (id === 'strip') {
     game.s.plan = game.s.plan?.length ? game.s.plan : [30, 40, 60, 80, 110];

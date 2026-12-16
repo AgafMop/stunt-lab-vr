@@ -22,3 +22,22 @@ test('checkpoint restore: back to the chapter start; a second game over refills 
   assert.ok(g.s.meter >= Math.min(RESERVE, METER.start));
 });
 
+
+// teacher review 2026-12: "I had to start the activity over". Every measurement is saved at once, not only at the chapter start.
+test('a reload in the middle of a chapter keeps the measurements already taken', () => {
+  const storage = mem(), g = createGame({ seed: 1, storage });
+  g.setChapter('strip');
+  g.addTrial(40, { value: 8.5, by: 'student' }); g.addTrial(40, { value: 8, by: 'student' });
+  const later = createGame({ seed: 1, storage });
+  assert.equal(later.loadSave(), true);
+  assert.equal(later.s.chapter, 'strip');
+  assert.equal(later.s.trials[40].length, 2);
+});
+
+test('a game over still goes back to the start of the chapter, not to the middle of it', () => {
+  const g = createGame({ seed: 1, storage: mem() });
+  g.setChapter('strip');
+  g.addTrial(40, { value: 8.5, by: 'student' });
+  g.spend(9999); g.restoreCheckpoint();
+  assert.deepEqual(g.s.trials, {});
+});

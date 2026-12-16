@@ -169,7 +169,7 @@ export function createUI(engine, input, { audit = false } = {}) {
   subPanel.mesh.userData.auditHidden = true;                          // the audit counts it even between lines: any line may show here
   const SUB = { dist: 1.4, pitch: 22 * Math.PI / 180, freeScale: 0.9, carPitch: 26 * Math.PI / 180, follow: 45 * Math.PI / 180 };
   let subTimer = 0, dock = null, snap = true, subYaw = 0, turning = false;
-  const target = new THREE.Vector3(), q = new THREE.Quaternion(), head = new THREE.Vector3(), fwd = new THREE.Vector3();
+  const target = new THREE.Vector3(), head = new THREE.Vector3(), fwd = new THREE.Vector3();
   engine.onFrame(dt => {
     if (subTimer > 0 && (subTimer -= dt) <= 0) { subPanel.mesh.visible = false; if (subEl) subEl.hidden = true; }
     if (!engine.isXR() || (!subPanel.mesh.visible && !audit)) return;     // ?test: kept placed while hidden (the overlap audit)
@@ -181,16 +181,19 @@ export function createUI(engine, input, { audit = false } = {}) {
       snap = true;
       return;
     }
-    if (m.parent !== scene) { scene.add(m); snap = true; }
+    // free: on the student's own rig, in its coordinates — wherever the student is taken (a new place, a moving car, back
+    // from the canyon) the band is already there. In world coordinates it glided after them, across the boards (2026-12-16).
+    if (m.parent !== engine.rig) { engine.rig.add(m); snap = true; }
     m.scale.setScalar(SUB.freeScale);                                    // ±19° wide: clear of the side boards
-    fwd.set(0, 0, -1).applyQuaternion(cam.getWorldQuaternion(q));
+    const at = cam.position;
+    fwd.set(0, 0, -1).applyQuaternion(cam.quaternion);
     const want = Math.atan2(-fwd.x, -fwd.z);
     if (snap) { subYaw = want; turning = false; }
     let dy = want - subYaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
     if (Math.abs(dy) > SUB.follow) turning = true;
     if (turning) { subYaw += dy * Math.min(1, dt * 3); if (Math.abs(dy) < 0.05) turning = false; }
     const r = SUB.dist * Math.cos(SUB.pitch);
-    target.set(head.x - Math.sin(subYaw) * r, head.y + SUB.dist * Math.sin(SUB.pitch), head.z - Math.cos(subYaw) * r);
+    target.set(at.x - Math.sin(subYaw) * r, at.y + SUB.dist * Math.sin(SUB.pitch), at.z - Math.cos(subYaw) * r);
     if (snap) { m.position.copy(target); snap = false; } else m.position.lerp(target, Math.min(1, dt * 6));
     m.lookAt(head);
   });

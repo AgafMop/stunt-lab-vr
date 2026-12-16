@@ -5,6 +5,8 @@
 import { board } from './kit.js';
 import { reactionDistance } from '../game/model.js';
 import { choose } from './stripKit.js';
+import { explain } from './teach.js';
+import { WHY } from '../game/script.js';
 
 export async function run(ctx, scope) {
   const { ui, game, loco } = ctx;
@@ -32,7 +34,7 @@ export async function run(ctx, scope) {
     for (;;) {
       const v = await choose(ctx, scope, g, sc.items, sc.right, { w: sc.items.length === 2 ? 0.4 : 0.28, h: 0.1, y: -0.05 });
       if (v === sc.right) { ctx.audio.sfx('ok'); await scope.say(`road_${sc.id}_ok`); break; }
-      wrongs++; ctx.audio.sfx('no'); await scope.say(`road_${sc.id}_no`);
+      wrongs++; await explain(ctx, scope, WHY[`road_${sc.id}`], { hide: g, say: `road_${sc.id}_no` });
     }
     g.visible = false;
   }

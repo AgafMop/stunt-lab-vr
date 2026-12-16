@@ -3,7 +3,7 @@
 
 export const G = 9.8;
 /** Tyre–road friction coefficient per surface. */
-export const MU = { dry: 0.75, wet: 0.45, sand: 0.35, oil: 0.15 };
+export const MU = { dry: 0.75, wet: 0.45, sand: 0.35, oil: 0.15, ice: 0.1 };
 
 export const kmhToMs = kmh => kmh / 3.6;
 export const reactionDistance = (kmh, tr) => kmhToMs(kmh) * tr;

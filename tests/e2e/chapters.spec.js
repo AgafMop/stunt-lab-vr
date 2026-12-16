@@ -9,10 +9,10 @@ async function play(page, id, extra = '') {
   await page.goto(`/?test&only=${id}&auto&fresh&seed=42${extra}`);
   await expect(page.locator('#enter')).toBeEnabled({ timeout: 120_000 });
   await page.click('#enter');
-  await page.waitForFunction(() => window.__gameDone === true, null, { timeout: 220_000 });
+  await page.waitForFunction(() => window.__gameDone === true, null, { timeout: 600_000 });
   const s = await page.evaluate(() => {
     const { game, ui, motionAudit, taskLog } = window.__ctx;
-    return { s: JSON.parse(JSON.stringify(game.s)), text: ui.textAudit.map(v => `${v.name}: «${v.text}» ${v.overflow ? 'overflow' : ''}${v.small ? 'small' : ''}`), motion: motionAudit, tasks: taskLog };
+    return { s: JSON.parse(JSON.stringify(game.s)), text: ui.textAudit.map(v => `${v.name}: «${v.text}» ${v.overflow ? 'overflow' : ''}${v.small ? 'small' : ''}`), motion: motionAudit, tasks: taskLog, explained: window.__ctx.explained?.length ?? 0 };
   });
   expect(s.text).toEqual([]);
   expect(s.motion).toEqual([]);
@@ -20,13 +20,33 @@ async function play(page, id, extra = '') {
   return s;
 }
 
-test('chapter: belt — both dummy runs, the tyre zoom, "the road stops the car"', async ({ page }) => {
+test('chapter: belt — both dummy runs, then side by side; the first law is learned', async ({ page }) => {
   test.setTimeout(240_000);
   const r = await play(page, 'belt');
   expect(r.s.flags.beltFirst).toBe('none');
-  expect(r.s.flags.tyreTries).toBe(1);
-  for (const id of ['belt_watch_none', 'belt_watch_belt', 'tyre_accel', 'tyre_brake', 'tyre_ice', 'tyre_q']) expect(r.tasks).toContain(id);
+  expect(r.s.flags.lawTries.belt_q).toBe(1);
+  expect(r.s.learned).toContain('first');
+  for (const id of ['belt_watch_none', 'belt_watch_belt', 'law_watch', 'belt_q', 'law_read']) expect(r.tasks).toContain(id);
 });
+
+for (const [id, learned, qs] of [['force', ['second'], ['force_q']], ['tyre', ['third', 'net'], ['tyre_q', 'net_q']], ['ice', ['ice'], ['ice_q']]]) {
+  test(`chapter: ${id} — every question, and the conclusion kept`, async ({ page }) => {
+    test.setTimeout(240_000);
+    const r = await play(page, id);
+    for (const l of learned) expect(r.s.learned).toContain(l);
+    for (const q of qs) expect(r.s.flags.lawTries[q]).toBe(1);
+  });
+}
+
+// every wrong answer is explained and can be tried again — in the older chapters too
+for (const [id, n] of [['belt', 1], ['force', 1], ['tyre', 2], ['ice', 1], ['plan', 4], ['strip', 2], ['graph', 1], ['surfaces', 3], ['stunt', 2], ['road', 4]]) {
+  test(`chapter: ${id} with every answer wrong once`, async ({ page }) => {
+    test.setTimeout(620_000);
+    const r = await play(page, id, '&wrongfirst');
+    expect(r.explained).toBeGreaterThanOrEqual(n);
+    for (const t of Object.values(r.s.flags.lawTries ?? {})) expect(t).toBe(2);
+  });
+}
 
 test('chapter: plan — hypothesis sentence, matching graph, variables sorted', async ({ page }) => {
   test.setTimeout(240_000);

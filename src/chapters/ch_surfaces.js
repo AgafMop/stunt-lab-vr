@@ -5,6 +5,8 @@
 import { board } from './kit.js';
 import { sampleRun, cleanRuns, makeRng } from '../game/model.js';
 import { stripRun, choose, readDistance } from './stripKit.js';
+import { explain, conclude } from './teach.js';
+import { WHY } from '../game/script.js';
 import { createResultsBoard } from '../ui/resultsBoard.js';
 
 export const SURF_KMH = 70;
@@ -67,12 +69,13 @@ export async function run(ctx, scope) {
     const want = ORDER[order.length];
     const v = await choose(ctx, scope, g2, left.map(s => [s, `${order.length + 1}. ${NAMES[s]}`]), want, { w: 0.2, h: 0.11 });
     if (v === want) { order.push(v); ctx.audio.sfx('ok'); }
-    else { wrongs++; ctx.audio.sfx('no'); await scope.say('surf_rank_wrong'); }
+    else { wrongs++; await explain(ctx, scope, WHY.surf_rank, { hide: g2, say: 'surf_rank_wrong' }); }
   }
   g2.visible = false;
   game.s.flags.surfaceRankWrongs = wrongs;
   game.markDecision(wrongs === 0);
   game.s.flags.wetRule = true;
+  await conclude(ctx, scope, 'surfaces');
   ctx.task?.clear();
   await scope.say('surf_rule');
 }

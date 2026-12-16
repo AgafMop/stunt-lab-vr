@@ -49,12 +49,18 @@ export function createGame({ seed, storage }) {
       (game.s.trials[x] ||= []).push({ valid: true, ...trial });
       emit('trial', { x, index: game.s.trials[x].length - 1 });
       if (!free) game.spend(TRIAL_COST);
+      game.save();
     },
+
+    /** Save the game as it is now, inside a chapter: a reload keeps the measurements (a game over still goes back to
+     *  the chapter's start — the checkpoint in memory stays). */
+    save() { if (game.s.chapter && !game.s.over) storage?.set(SAVE_KEY, clone(game.s)); },
 
     disqualify(x, i, reason) {
       const t = game.s.trials[x]?.[i];
       if (!t) return;
       t.valid = false; t.reason = reason;
+      game.save();
       emit('trial', { x, index: i });
     },
 

@@ -5,7 +5,9 @@
 //   3. "which graph matches the hypothesis you chose?" — checked against THEIR sentence, not against the truth
 //   4. sorting the variables: what we change / what we measure / what we keep the same
 import { board } from './kit.js';
-import { choose } from './stripKit.js';
+import { choose, autoPick } from './stripKit.js';
+import { explain } from './teach.js';
+import { WHY } from '../game/script.js';
 
 export const PREDICTIONS = { x2: 'יגדל פי 2', x4: 'יגדל פי 4', same: 'לא ישתנה', less: 'יקטן' };
 export const GRAPH_FOR = { x2: 'line', x4: 'curve', same: 'flat', less: 'down' };
@@ -38,7 +40,7 @@ export async function run(ctx, scope) {
     for (;;) {
       const v = await choose(ctx, scope, g, items, auto, { y: -0.04, w: 0.26, h: 0.1 });
       if (right == null || v === right) { ctx.audio.sfx('ok'); return v; }
-      ctx.audio.sfx('no'); await scope.say(key === 'a' ? 'plan_wrong_iv' : 'plan_wrong_dv');
+      await explain(ctx, scope, key === 'a' ? WHY.plan_iv : WHY.plan_dv, { hide: g, say: key === 'a' ? 'plan_wrong_iv' : 'plan_wrong_dv' });
     }
   };
   const a = await slot('a', 'plan_iv', 'plan_iv', [['speed', 'מהירות הרכב'], ['dist', 'מרחק הבלימה'], ['color', 'צבע הרכב']], 'speed', 'speed');
@@ -55,7 +57,7 @@ export async function run(ctx, scope) {
   for (;;) {
     graphPick = await chooseGraph(ctx, scope, g, GRAPH_FOR[pred]);
     if (graphPick === GRAPH_FOR[pred]) { ctx.audio.sfx('ok'); break; }
-    ctx.audio.sfx('no'); await scope.say('plan_graph_wrong');
+    await explain(ctx, scope, WHY.plan_graph, { hide: g, say: 'plan_graph_wrong' });
   }
   game.s.hypothesis.graph = graphPick;
 
@@ -73,9 +75,9 @@ export async function run(ctx, scope) {
     for (;;) {
       const v = await choose(ctx, scope, g, boxes, right, { y: -0.1, w: 0.26, h: 0.1 });
       if (v === right) { ctx.audio.sfx('ok'); break; }
-      wrongs++; ctx.audio.sfx('no'); await scope.say(right === 'const' ? 'plan_sort_const' : right === 'iv' ? 'plan_wrong_iv' : 'plan_wrong_dv');
+      wrongs++; await explain(ctx, scope, { iv: WHY.sort_iv, dv: WHY.sort_dv, const: WHY.sort_const }[right], { hide: g, say: right === 'const' ? 'plan_sort_const' : right === 'iv' ? 'plan_wrong_iv' : 'plan_wrong_dv' });
     }
-    g.remove(head.mesh);
+    head.dispose();
   }
   game.s.flags.sortWrongs = wrongs;
   game.markDecision(wrongs === 0);
@@ -87,7 +89,6 @@ export async function run(ctx, scope) {
 /** Four little graphs (line through the origin, curve bending up, flat, falling). */
 async function chooseGraph(ctx, scope, g, auto) {
   const { ui } = ctx;
-  for (const ch of [...g.children]) if (ch.userData.choice) g.remove(ch);
   const shapes = { line: v => v, curve: v => v * v, flat: () => 0.45, down: v => 1 - v };
   let pick; const chosen = new Promise(res => { pick = res; });
   const ids = ['line', 'curve', 'flat', 'down'];
@@ -99,10 +100,11 @@ async function chooseGraph(ctx, scope, g, auto) {
   }, onSelect: cc => { ctx.audio.sfx('click'); for (const x of cards) x.setState(x === cc ? 'sel' : 'off'); pick(id); } })));
   cards.forEach((c, i) => { c.mesh.userData.choice = true; c.mesh.position.set(0.3 - i * 0.2, -0.1, 0.01); g.add(c.mesh); });
   const glows = cards.map(c => ctx.attention?.(c.mesh) ?? (() => {}));
-  if (ctx.auto) setTimeout(() => ctx.input.select(cards[ids.indexOf(auto)].mesh), 300);
+  const want = ctx.auto && autoPick(ctx, ids, auto);
+  if (ctx.auto) setTimeout(() => ctx.input.select(cards[ids.indexOf(want)].mesh), 300);
   const v = await scope.guard(chosen);
   glows.forEach(f => f());
   await scope.wait(250);
-  for (const c of cards) g.remove(c.mesh);
+  for (const c of cards) c.dispose();
   return v;
 }

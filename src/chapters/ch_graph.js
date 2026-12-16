@@ -11,6 +11,8 @@ import { mean, cleanRuns, makeRng, brakingDistance } from '../game/model.js';
 import { stripRun, choose, num } from './stripKit.js';
 import { createResultsBoard } from '../ui/resultsBoard.js';
 import { PREDICTIONS } from './ch_plan.js';
+import { explain, conclude } from './teach.js';
+import { WHY } from '../game/script.js';
 import { doublingPairs } from '../game/chapterMath.js';
 
 export async function run(ctx, scope) {
@@ -89,8 +91,9 @@ export async function run(ctx, scope) {
     ], 'energy', { w: 0.62, h: 0.1, y: 0.0 });
     g.visible = false;
     if (v === 'energy') { ctx.audio.sfx('ok'); game.markDecision(tries === 1); break; }
-    ctx.audio.sfx('no'); await scope.say(v === 'twice' ? 'graph_wrong_twice' : 'graph_wrong_weak');
+    await explain(ctx, scope, v === 'twice' ? WHY.graph_twice : WHY.graph_weak, { say: v === 'twice' ? 'graph_wrong_twice' : 'graph_wrong_weak' });
   }
+  await conclude(ctx, scope, 'graph', { replay: () => energyRun(ctx, scope, 80), task: 'law_read' });
   ctx.task?.clear();
   await scope.say('graph_done');
   void lab;

@@ -13,6 +13,9 @@ import { classifyStart, makeRng } from '../game/model.js';
 import { START_DRILLS, LIGHTS, GHOST, WET_RUSH } from '../game/config.js';
 import { speedProfile } from '../game/track.js';
 import { reactionDistance } from '../game/model.js';
+import { createCoach } from '../game/coach.js';
+import { RACE_WHY, RACE_LINKS } from '../game/script.js';
+import { pointsCard } from './teach.js';
 import { createField, gridSlot, PLAYER_SLOT } from '../game/raceField.js';
 
 const AUTO_REACTION_MS = 250;
@@ -20,6 +23,9 @@ const AUTO_REACTION_MS = 250;
 export async function run(ctx, scope) {
   const { ui, game, params, engine } = ctx;
   await ctx.loco.goTo('tower');
+  // why we drive at all — before getting in (2026-12 teacher review)
+  scope.say('race_why').catch(() => {});
+  await pointsCard(ctx, scope, { name: 'raceWhy', task: 'race_why', ...RACE_WHY, button: 'לרכב!' });
   const ride = params.get('ride');
   const drive = createDriveSession(ctx, {
     timeScale: ctx.auto ? ctx.animSpeed : 1, maxSub: ctx.auto ? 400 : 30,
@@ -191,7 +197,7 @@ export async function run(ctx, scope) {
     if (car.surface === 'wet' && car.speed > WET_RUSH) armed = true;
     if (armed && car.surface === 'sand' && !game.s.flags.wetCornerExit) {
       game.s.flags.wetCornerExit = true;
-      scope.say('race_wetcorner').catch(() => {});
+      scope.say('race_wet_slide').catch(() => {});
     }
     if (car.surface === 'dry') armed = false;
     if (progress >= field.playerFinish - 3) done = true;
@@ -206,15 +212,25 @@ export async function run(ctx, scope) {
   const autoMe = { car: drive.car, lane: slot.u, paceFn: autoPace };     // ?auto: drives like a rival (passes, never rams)
   if (ctx.auto) drive.setDriver(() => field.steerFor(autoMe));
   else if (assist !== 'off') drive.setDriver((car, cur, near) => assistInput(car, track, cur, assist, near));
+  // the coach: what to do right now, from the speed the road ahead allows (the limits themselves, without braking zones)
+  const limit = speedProfile(track, { margin: 0.8, vMax: 40, accel: 1e4, decel: 1e4 });
+  const coach = createCoach(limit); ctx.coach = { log: [] };
+  const offCoach = engine.onFrame(dt => {
+    if (!racing || done || !drive.car.near) return;
+    const before = coach.order, o = coach.update({ speed: drive.car.speed, s: drive.car.near.s }, dt * (ctx.auto ? ctx.animSpeed : 1));
+    if (o === before) return;
+    ctx.coach.log.push(o); ctx.raceHud?.coach(o); if (o === 'brake' || (o === 'lift' && before === 'gas')) ctx.audio.sfx('coach', o);   // a sound only when there is something to do
+  });
+  scope.add(offCoach);
   drive.freeze(false);
   field.start();
   racing = true;
-  ctx.raceHud?.show(track, drive.car);
+  hudL?.show(false); ctx.raceHud?.show(track, drive.car);
   if (engine.isXR() && drive.view.mode === 'cockpit') ctx.raceHud?.attachXR(ui, drive.car3d);
   scope.add(() => ctx.raceHud?.hide());
   ctx.task?.set('race_lap');
   // skip mid-lap: hold Y (left controller) for a second in the headset, or the button on the desktop screen
-  let quit = false, yHeld = 0;
+  let quit = false, yHeld = 0, skipBtn = null;
   const offQuit = engine.onFrame(dt => {
     if (done || quit) return;
     if (drive.input.skipHeld?.()) { if ((yHeld += dt) > 1) quit = true; } else yHeld = 0;
@@ -223,13 +239,13 @@ export async function run(ctx, scope) {
   if (!engine.isXR()) {
     const b = document.createElement('button');
     b.className = 'btn alt'; b.type = 'button'; b.id = 'raceSkipBtn'; b.textContent = 'דלגו על המרוץ ⏭';
-    b.style.cssText = 'position:fixed;left:18px;top:122px;z-index:7;font-size:15px;padding:7px 14px';
+    b.style.cssText = 'position:fixed;left:18px;top:178px;z-index:7;font-size:15px;padding:7px 14px';
     b.addEventListener('click', e => { e.stopPropagation(); b.blur(); quit = true; });
-    document.body.append(b); scope.add(() => b.remove());
+    document.body.append(b); scope.add(() => b.remove()); skipBtn = b;
   }
   scope.say('race_go').catch(() => {});
   await scope.guard(new Promise(res => { const off = engine.onFrame(() => { if (done || quit) { off(); res(); } }); scope.add(off); }));
-  ctx.task?.clear();
+  ctx.task?.clear(); offCoach(); ctx.raceHud?.coach(null); skipBtn?.remove();      // nothing left to skip
   drive.freeze(true);
   drive.setDriver(null);
   if (quit && !done) {
@@ -247,6 +263,8 @@ export async function run(ctx, scope) {
   ctx.raceHud?.finish(game.s.race);
   await scope.say('race_done');
   await leaveCar(ctx, drive, engine);
+  ctx.raceHud?.hide(); ctx.drive = null;
+  await pointsCard(ctx, scope, { name: 'raceLinks', task: 'race_links', ...RACE_LINKS, button: 'המשך' });
 }
 
 /** Out of the race car, back to the tower chair (faded). */

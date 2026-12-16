@@ -1,5 +1,6 @@
 // Race chapter: view choice, three valid start-light reactions (a false start never counts), one lap.
 import { test, expect } from '@playwright/test';
+import { toTheCar } from './student.js';
 
 async function playRace(page, extra = '') {
   const errors = [];
@@ -35,7 +36,7 @@ test('race: choice, three valid starts, lap completes', async ({ page }) => {
 });
 
 test('race: a held trigger at lights-out is a false start and does not count', async ({ page }) => {
-  test.setTimeout(200_000);
+  test.setTimeout(360_000);                                // a whole lap, like the test above
   const { errors, s } = await playRace(page, '&forcefalse&ride=on');
   expect(s.flags.view).toBe('cockpit');
   expect(s.reaction.falseStarts).toBe(1);
@@ -75,6 +76,7 @@ test('race: on desktop the race opens in the chase camera — behind and above t
   await page.goto('/?test&only=race&fresh');
   await expect(page.locator('#enter')).toBeEnabled({ timeout: 120_000 });
   await page.click('#enter');
+  await toTheCar(page);
   await page.waitForFunction(() => window.__ctx?.drive?.view?.mode === 'chase' && window.__ctx.engine.fadeLevel() < 0.05, null, { timeout: 60_000 });
   await page.waitForTimeout(500);
   const r = await page.evaluate(() => {
@@ -127,4 +129,31 @@ test('race: five rivals on the grid, the lap is a race (a place), no car ever in
   expect(r.race.place).toBeLessThanOrEqual(6);
   for (const m of r.moved) expect(m).toBeGreaterThan(1000);           // every rival really raced
   expect(r.overlap).toBeLessThan(0.08);
+});
+
+// The 2026-12 teacher review: why do we race, what to do right now, and what it had to do with the laws.
+test('race: the purpose before the car, short orders while driving, the link to the laws after it', async ({ page }) => {
+  test.setTimeout(600_000);
+  const errors = [];
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', e => errors.push(String(e)));
+  await page.goto('/?test&auto&fresh&mute&seed=42&only=race');
+  await page.click('#enter', { timeout: 120_000 });
+  await page.waitForFunction(() => window.__ctx?.coach?.log.length > 0, null, { timeout: 300_000 });
+  await expect(page.locator('#raceCoach')).toBeVisible();
+  // the order stands clear of the task banner, and the skip button of the lap card
+  const box = sel => page.locator(sel).boundingBox();
+  const [coach, task, skip, lap] = await Promise.all([box('#raceCoach'), box('#task'), box('#raceSkipBtn'), box('#raceHud .lap')]);
+  expect(coach.y).toBeGreaterThanOrEqual(task.y + task.height);
+  expect(skip.y).toBeGreaterThanOrEqual(lap.y + lap.height);
+  await expect(page.locator('#startLights')).toBeHidden();                 // the order is not on top of them
+  await page.waitForFunction(() => window.__ctx.taskLog.includes('race_links'), null, { timeout: 500_000, polling: 'raf' });
+  expect(await page.locator('#raceSkipBtn').count()).toBe(0);             // the race is over: nothing to skip
+  await page.waitForFunction(() => window.__gameDone === true, null, { timeout: 500_000 });
+  const r = await page.evaluate(() => ({ tasks: window.__ctx.taskLog, log: window.__ctx.coach.log, text: window.__ctx.ui.textAudit }));
+  expect(r.tasks[0]).toBe('race_why');
+  expect(r.tasks.at(-1)).toBe('race_links');
+  for (const o of ['gas', 'brake']) expect(r.log).toContain(o);
+  expect(r.text).toEqual([]);
+  expect(errors).toEqual([]);
 });

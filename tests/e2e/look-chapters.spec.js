@@ -1,6 +1,6 @@
 // Art review of chapter props, composed directly (software GL is too slow to catch moments in real time).
 import { test, expect } from '@playwright/test';
-test('look: dummy in the car with the airbag; Roni; the tyre zoom', async ({ page }) => {
+test('look: dummy in the car with the airbag; Roni', async ({ page }) => {
   test.setTimeout(240_000);
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));

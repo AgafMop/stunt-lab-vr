@@ -2,7 +2,7 @@
 // the film promise stopping on the cliff edge, and then the lab is just a road you drive on"):
 //   the student drives the film's car down the strip toward the cliff (the speed is held at 70 km/h for them) and
 //   presses the brake ONCE, by eye, to stop on the white line — "not a metre past it", like Bumper in the film.
-//   Almost everyone misses: too late = over the edge (cut to the tower, the chute), too early = "parking". Nothing is
+//   Almost everyone misses: too late = over the edge (they fall with the car and then see it crash: cliffCrash.js), too early = "parking". Nothing is
 //   charged — the miss IS the reason to learn where to brake. A hit is called luck until the physics says otherwise.
 //   In the big shot (ch_stunt) the student drives the same run again, braking at a lamp placed by calculation.
 import { board } from './kit.js';
@@ -31,7 +31,7 @@ export async function run(ctx, scope) {
   // what happened, in numbers
   const g = board(ctx, scope, 'A_board');
   const f1 = n => `⁦${Math.abs(n).toFixed(1)}⁩`;
-  const head = res.fell ? 'נפלתם לקניון!' : verdict === 'ok' ? 'על הקו!' : res.stop > 0 ? `עצרתם ${f1(res.stop)} מ׳ אחרי הקו` : `עצרתם ${f1(res.stop)} מ׳ לפני הקו`;
+  const head = res.fell ? 'התרסקתם בקניון!' : verdict === 'ok' ? 'על הקו!' : res.stop > 0 ? `עצרתם ${f1(res.stop)} מ׳ אחרי הקו` : `עצרתם ${f1(res.stop)} מ׳ לפני הקו`;
   const sub = res.brakeX == null ? 'לא לחצתם על הבלם בכלל.' : `התחלתם לבלום ${f1(res.brakeX)} מ׳ לפני הקו.`;
   const card = scope.add(ui.panel({ w: 0.8, h: 0.34, name: 'cliffResult', viewDist: 1.2, draw(c, W, H) {
     ui.rr(c, 6, 6, W - 12, H - 12, 30); c.fillStyle = ui.C.bg; c.fill(); c.lineWidth = 6; c.strokeStyle = verdict === 'ok' ? ui.C.good : '#FFB347'; c.stroke();
@@ -42,7 +42,7 @@ export async function run(ctx, scope) {
   } }));
   card.mesh.position.set(0, 0.1, 0); g.add(card.mesh);
   ctx.audio.sfx(verdict === 'ok' ? 'win' : 'no');
-  await scope.say(verdict === 'cliff' ? 'cliff_fell' : verdict === 'over' ? 'cliff_over' : verdict === 'short' ? 'cliff_short' : 'cliff_lucky');
+  await scope.say(verdict === 'cliff' ? 'cliff_crash' : verdict === 'over' ? 'cliff_over' : verdict === 'short' ? 'cliff_short' : 'cliff_lucky');
   await scope.say('cliff_learn');
   const ok = scope.add(ui.button3d('הבנתי, בואו נלמד', () => {}, { w: 0.34, h: 0.09, viewDist: 1.2 }));
   ok.mesh.position.set(0, -0.15, 0.01); g.add(ok.mesh);

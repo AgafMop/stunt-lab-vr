@@ -10,7 +10,7 @@ const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg ?? ''}
 
 test('constants: g and friction per surface', () => {
   assert.equal(G, 9.8);
-  assert.deepEqual(MU, { dry: 0.75, wet: 0.45, sand: 0.35, oil: 0.15 });
+  assert.deepEqual(MU, { dry: 0.75, wet: 0.45, sand: 0.35, oil: 0.15, ice: 0.1 });
   near(kmhToMs(36), 10, 1e-12);
 });
 

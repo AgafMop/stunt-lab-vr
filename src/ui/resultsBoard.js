@@ -116,7 +116,7 @@ export function createResultsBoard(ctx, { surface = null } = {}) {
   let lastXR = engine.isXR();
   const offFrame = engine.onFrame(() => {
     if (engine.isXR() !== lastXR) { lastXR = engine.isXR(); place(); }
-    dom.show(!focused && !engine.isXR() && panel.mesh.visible);
+    dom.show(!focused && !engine.isXR() && panel.mesh.visible && !ctx.reading);   // a text to read takes the screen
   });
   const offTrial = game.on?.('trial', () => panel.redraw()) ?? (() => {});
   const board = {

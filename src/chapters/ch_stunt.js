@@ -13,6 +13,8 @@ import { board } from './kit.js';
 import { mean, reactionDistance, brakingDistance } from '../game/model.js';
 import { choose, num, driveToLine, LINE_X } from './stripKit.js';
 import { STRIP } from '../world/layout.js';
+import { explain } from './teach.js';
+import { WHY } from '../game/script.js';
 import { STUNT, stuntOutcome } from '../game/chapterMath.js';
 import { lineVerdict } from '../game/cliffDrive.js';
 export { STUNT, stuntOutcome, LINE_X };
@@ -43,7 +45,7 @@ export async function run(ctx, scope) {
       ['ok', `⁦${f1(vms)}⁩ מ׳/ש׳ × ⁦${f2(tr)}⁩ ש׳ ≈ ⁦${f1(dr)}⁩ מ׳`], ['kmh', `⁦70⁩ × ⁦${f2(tr)}⁩ = ⁦${f1(70 * tr)}⁩ מ׳`], ['one', `⁦${f1(vms)}⁩ מ׳ (שנייה שלמה)`],
     ], 'ok', { w: 0.34, h: 0.11 });
     if (c === 'ok') { ctx.audio.sfx('ok'); break; }
-    hints++; ctx.audio.sfx('no'); await scope.say(c === 'kmh' ? 'stunt_react_units' : 'stunt_react_time');
+    hints++; await explain(ctx, scope, c === 'kmh' ? WHY.react_units : WHY.react_time, { hide: g, say: c === 'kmh' ? 'stunt_react_units' : 'stunt_react_time' });
   }
   // 2. the braking distance on wet, from their own data
   ctx.task?.set('stunt_brake');
@@ -53,7 +55,7 @@ export async function run(ctx, scope) {
       ['wet', `⁦${f1(dbData)}⁩ מ׳ (רטוב, מהנתונים שלכם)`], ['dry', `⁦${f1(dbDry)}⁩ מ׳ (יבש)`], ['half', `⁦${f1(dbData / 2)}⁩ מ׳`],
     ], 'wet', { w: 0.34, h: 0.11 });
     if (c === 'wet') { ctx.audio.sfx('ok'); break; }
-    hints++; ctx.audio.sfx('no'); await scope.say(c === 'dry' ? 'stunt_brake_dry' : 'stunt_brake_half');
+    hints++; await explain(ctx, scope, c === 'dry' ? WHY.brake_dry : WHY.brake_half, { hide: g, say: c === 'dry' ? 'stunt_brake_dry' : 'stunt_brake_half' });
   }
   game.s.flags.stuntHints = hints;
 

@@ -4,6 +4,7 @@
 //            speed and drops at each shift — you hear the car accelerate.
 //   tyres  — a squeal (two narrow band-passes on noise) when the tyres are past the grip limit (carSim's `sliding`,
 //            a hard brake at speed, a big lateral g) — the wet-corner lesson is HEARD before the car leaves the road.
+//   brakes — pads rubbing the discs (a dark hiss with a squeak in it): heard at ANY pedal pressure while the car rolls.
 //   gravel — low rumble on the sand run-off.
 //   bump   — a thud when the car hits a barrier (driveSession calls bump(speed)).
 // update(car, input, dt) every frame; stop() fades everything out.
@@ -29,8 +30,17 @@ export function squealLevel(car, input) {
   if (v < 3 || car.surface === 'sand') return 0;
   const mu = MU[car.surface] ?? MU.dry;
   const lat = Math.max(0, car.latG / (mu * (CAR.arcadeGrip[car.surface] ?? 1)) - 0.82) / 0.18;   // the last 18 % of the grip
-  const brake = input.brake > 0.8 && v > 6 ? 0.55 : 0;
-  return Math.min(1, Math.max(car.sliding || 0, lat, brake)) * Math.min(1, v / 10);
+  const slip = Math.min(1, v / 10);
+  // braking hard: the tyres are at the grip limit; the less grip, the less they squeal (ice: hardly at all)
+  const brake = car.speed > 0 ? Math.min(1, Math.max(0, input.brake - 0.5) / 0.4) * 0.8 * Math.min(1, mu / MU.dry + 0.15) * Math.min(1, v / 6) : 0;
+  return Math.min(1, Math.max(Math.max(car.sliding || 0, lat) * slip, brake));
+}
+
+/** How loud the brakes themselves are, 0..1 (pure): any pressure on the pedal while the car rolls forward. */
+export function brakeLevel(car, input) {
+  const b = Math.min(1, Math.max(0, input.brake || 0));
+  if (!b || car.speed < 0.3) return 0;
+  return (0.15 + 0.85 * b) * Math.min(1, b * 8) * Math.min(1, car.speed / 4);
 }
 
 /** One seamless loop of an engine at `rpm`: exhaust pulses (4 cylinders, a little uneven — the burble) rung
@@ -58,14 +68,23 @@ function engineLoop(a, rpm, cycles) {
   return buf;
 }
 
-export function createCarSound(audio) {
+const loops = new WeakMap();                           // the loops are computed once per page, not once per car
+function cachedLoop(a, rpm, cycles) {
+  const m = loops.get(a) ?? loops.set(a, new Map()).get(a);
+  return m.get(rpm) ?? m.set(rpm, engineLoop(a, rpm, cycles)).get(rpm);
+}
+
+/** volume: 1 = the student's own car; less for a car watched from the tower. `peak` keeps the loudest brake/squeal so
+ *  far (the browser tests read it: they cannot listen). */
+export function createCarSound(audio, { volume = 1 } = {}) {
+  const peak = { brake: 0, squeal: 0 };
   const a = audio.unlock?.();
-  if (!a) return { update() {}, bump() {}, stop() {} };
+  if (!a) return { update() {}, bump() {}, stop() {}, peak };
   const master = a.createGain(); master.gain.value = 0; master.connect(a.destination);
 
   // ---- engine: two recorded-style loops (low revs / high revs), pitched by playbackRate, crossfaded by rpm ----
   const LO = 1500, HI = 4200;
-  const mk = (rpm, cycles) => { const src = a.createBufferSource(); src.buffer = engineLoop(a, rpm, cycles); src.loop = true; const g = a.createGain(); g.gain.value = 0; src.connect(g); return { src, g, rpm }; };
+  const mk = (rpm, cycles) => { const src = a.createBufferSource(); src.buffer = cachedLoop(a, rpm, cycles); src.loop = true; const g = a.createGain(); g.gain.value = 0; src.connect(g); return { src, g, rpm }; };
   const lo = mk(LO, 100), hi = mk(HI, 280);
   const shaper = a.createWaveShaper();
   { const n = 1024, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; c[i] = Math.tanh(1.6 * x); } shaper.curve = c; }
@@ -85,12 +104,19 @@ export function createCarSound(audio) {
   const grG = a.createGain(); grG.gain.value = 0;
   noise.connect(gr).connect(grG).connect(master);
 
+  // ---- brakes: pads on discs ----
+  const br = a.createBiquadFilter(); br.type = 'bandpass'; br.frequency.value = 520; br.Q.value = 0.8;
+  const bk = a.createBiquadFilter(); bk.type = 'bandpass'; bk.frequency.value = 2900; bk.Q.value = 22;
+  const brG = a.createGain(), bkG = a.createGain(); brG.gain.value = 0; bkG.gain.value = 0;
+  noise.connect(br).connect(brG).connect(master); noise.connect(bk).connect(bkG).connect(master);
+
   const t0 = a.currentTime;
   for (const o of [lo.src, hi.src, noise]) o.start(t0);
-  master.gain.setTargetAtTime(0.55, t0, 0.3);
+  master.gain.setTargetAtTime(0.55 * volume, t0, 0.3);
   let stopped = false, wobble = 0;
 
   return {
+    peak,
     update(car, input, dt) {
       if (stopped) return;
       const now = a.currentTime, th = Math.max(0, input.throttle || 0);
@@ -107,6 +133,11 @@ export function createCarSound(audio) {
       sq1.frequency.setTargetAtTime(1000 + 90 * Math.sin(wobble) + (car.surface === 'wet' ? -250 : 0), now, 0.05);
       sq2.frequency.setTargetAtTime(1650 + 120 * Math.sin(wobble * 1.7 + 1), now, 0.05);
       sqG.gain.setTargetAtTime(sq * 0.35 * (0.8 + 0.2 * Math.sin(wobble * 3.1)), now, sq > 0.05 ? 0.03 : 0.12);   // chirps, never a steady whistle
+      const b = brakeLevel(car, input);
+      peak.brake = Math.max(peak.brake, b); peak.squeal = Math.max(peak.squeal, sq);
+      br.frequency.setTargetAtTime(380 + Math.min(1, Math.abs(car.speed) / 20) * 420, now, 0.08);   // falls as the car slows: you hear it stop
+      brG.gain.setTargetAtTime(b * 0.6, now, b ? 0.03 : 0.06);
+      bkG.gain.setTargetAtTime(b * b * 0.5 * Math.max(0, 1 - Math.abs(car.speed) / 9), now, 0.05);      // the squeak of the last metres
       const onSand = car.surface === 'sand' ? Math.min(1, Math.abs(car.speed) / 8) : 0;
       grG.gain.setTargetAtTime(onSand * 0.5, now, 0.1);
     },

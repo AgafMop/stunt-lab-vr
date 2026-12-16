@@ -88,3 +88,33 @@ test('big shot: the student drives it, braking at the lamp placed from their own
   expect(r.text).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+// The user, 2026-12-16: "when I brake I want a braking sound, and when I crash off the cliff I want to see myself crash,
+// really fall with the car".
+test('cliff test: the student falls WITH the car to the canyon floor, head level, then sees the crash from outside', async ({ page }) => {
+  test.setTimeout(400_000);
+  const errors = await play(page, 'only=cliff&animspeed=2');
+  await page.waitForFunction(() => (window.__ctx?.cliffState?.brakeX ?? null) !== null, null, { timeout: 200_000 });
+  await page.waitForFunction(() => window.__ctx.fallState?.y < -5, null, { timeout: 60_000 });
+  const a = await page.evaluate(() => {
+    const c = window.__ctx, T = c.engine.THREE, h = c.engine.headPosition(new T.Vector3());
+    return { y: h.y, seat: h.distanceTo(c.rideCar.getObjectByName('seat').getWorldPosition(new T.Vector3())), roll: c.engine.rig.rotation.z, tilt: c.engine.rig.rotation.x,
+      brake: c.cliffSound.peak.brake, squeal: c.cliffSound.peak.squeal };
+  });
+  expect(a.y).toBeLessThan(-3);                                 // the student is falling …
+  expect(a.seat).toBeLessThan(0.3);                             // … in the driver's seat
+  expect([a.roll, a.tilt]).toEqual([0, 0]);                     // … with a level head (comfort)
+  expect(a.brake).toBeGreaterThan(0.6);                         // the brakes were heard before that
+  expect(a.squeal).toBeGreaterThan(0.5);
+  await page.waitForFunction(() => window.__ctx.crashView, null, { timeout: 60_000 });
+  const b = await page.evaluate(() => {
+    const c = window.__ctx, T = c.engine.THREE, h = c.engine.headPosition(new T.Vector3()), v = c.crashView.hit;
+    return { d: h.distanceTo(new T.Vector3(v.x, v.y, v.z)), y: v.y };
+  });
+  expect(b.y).toBeLessThan(-39);
+  expect(b.d).toBeGreaterThan(8); expect(b.d).toBeLessThan(30);
+  await page.waitForFunction(() => window.__gameDone === true, null, { timeout: 120_000 });
+  expect(await page.evaluate(() => [window.__ctx.loco.following, window.__ctx.loco.current, window.__ctx.engine.rig.position.y > 4])).toEqual([false, 'tower', true]);
+  expect(await page.evaluate(() => window.__ctx.motionAudit)).toEqual([]);   // the cut to the outside view is made in the dark
+  expect(errors).toEqual([]);
+});

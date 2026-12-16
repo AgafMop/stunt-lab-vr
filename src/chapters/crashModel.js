@@ -18,12 +18,12 @@ export function carAt(t) {
 export function dummyStep(s, A, h, belted) {
   // hip slide: the lap belt holds the hips (a stiff spring past 2 cm); without it the knees stop them at the dash
   const fHip = belted ? -40000 * Math.max(0, s.u - 0.02) - 300 * s.du
-    : -(s.u > 0.14 ? 9000 * (s.u - 0.14) + 60 * s.du : 0) - 6 * s.du - 30 * s.u;
+    : -(s.u > 0.18 ? 9000 * (s.u - 0.18) + 60 * s.du : 0) - 6 * s.du - 30 * s.u;
   s.du += (A + fHip) * h; s.u += s.du * h;
   // torso pitch about the hips: inertia tips it forward; the shoulder belt holds it (unbelted: the airbag catches it
-  // past ~0.45 rad)
+  // past ~0.5 rad)
   const fTh = belted ? -900 * s.th - 30 * s.dth
-    : -(s.th > 0.45 ? 900 * (s.th - 0.45) + 20 * s.dth : 0) - 25 * s.th - 3 * s.dth;
+    : -(s.th > 0.52 ? 900 * (s.th - 0.52) + 20 * s.dth : 0) - 25 * s.th - 3 * s.dth;
   s.dth += (A * (belted ? 0.5 : 1.6) + fTh) * h; s.th += s.dth * h;
   // head nod about the neck: whiplash forward, then back (unbelted: the airbag pushes it back)
   const fPh = -140 * s.ph - 7 * s.dph - (!belted && s.th > 0.42 ? 500 * Math.max(0, s.ph - 0.1) : 0);

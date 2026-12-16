@@ -32,12 +32,14 @@ export function createInput(engine) {
     h.onHover?.(on);
   }
   function findTarget(o) { while (o && !handlers.has(o)) o = o.parent; return o; }
+  // a target counts only while it is on the scene and visible: a card taken off its board keeps its last world matrix,
+  // and used to swallow the clicks on whatever came up in its place (2026-12 teacher review: "the game is stuck")
+  function shown(o) { for (let p = o; ; p = p.parent) { if (!p.visible) return false; if (!p.parent) return p === scene; } }
   function pick() {
     const hits = ray.intersectObjects(targets, true);
     for (const h of hits) {
-      let o = h.object, visible = true;
-      for (let p = o; p; p = p.parent) if (!p.visible) { visible = false; break; }
-      if (!visible) continue;
+      const o = h.object;
+      if (!shown(o)) continue;
       const t = findTarget(o);
       if (t && handlers.get(t).enabled !== false) return { obj: t, point: h.point, distance: h.distance };
     }
@@ -181,6 +183,13 @@ export function createInput(engine) {
     setDragHolder(d) { drag = d; },
     /** Programmatic select (auto-play tests). */
     select,
+    /** What a click aimed at `obj`'s centre from the eye would really hit (?test: main.js audits every select with it). */
+    probe(obj) {
+      obj.updateWorldMatrix(true, true);
+      const c = new THREE.Box3().setFromObject(obj).getCenter(new THREE.Vector3()), eye = camera.getWorldPosition(new THREE.Vector3());
+      ray.set(eye, c.sub(eye).normalize());
+      return pick()?.obj ?? null;
+    },
     hovered: () => mouse.hover ?? pointers.find(p => p.hover)?.hover ?? null,
     pointers, mouse,
   };

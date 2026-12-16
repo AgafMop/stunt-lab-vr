@@ -2,6 +2,7 @@
 // strip's reading band. Software GL draws it at ~1 s/frame, so these tests only boot each chapter and sample.
 //   npx playwright test -g "world:"      → screenshots in .superpowers/look/world-*.png
 import { test, expect } from '@playwright/test';
+import { toTheCar } from './student.js';
 
 // [name, query, page condition for "the view is really on screen"]
 const CASES = [
@@ -13,7 +14,7 @@ const CASES = [
 ];
 
 for (const [name, extra, ready, opt = {}] of CASES) test(`world: ${name} within budget, no errors`, async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(420_000);
   const errors = [];
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', e => errors.push(String(e)));
@@ -22,6 +23,7 @@ for (const [name, extra, ready, opt = {}] of CASES) test(`world: ${name} within 
   await page.goto(`/?test&world=full&fresh&only=${id}${extra}`);
   await expect(page.locator('#enter')).toBeEnabled({ timeout: 180_000 });
   await page.click('#enter');
+  if (id === 'race') await toTheCar(page, 200_000);
   await page.waitForFunction(new Function(`return window.__ctx?.ready && (${ready}) && window.__ctx.engine.fadeLevel() < 0.05`), null, { timeout: 200_000 });
   const b = await page.evaluate(() => {          // one frame of this view, counted like main.js's per-chapter budget
     const { renderer, scene, camera } = window.__ctx.engine;

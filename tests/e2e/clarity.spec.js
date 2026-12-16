@@ -1,6 +1,7 @@
 // "I have no idea what to do" (user, 2026-11-16): every waiting moment names the task, and what to click glows.
 //   npx playwright test -g "clarity:"
 import { test, expect } from '@playwright/test';
+import { toTheCar } from './student.js';
 
 async function boot(page, query) {
   const errors = [];
@@ -14,12 +15,12 @@ async function boot(page, query) {
 }
 
 test('clarity: the whole game names each task in order', async ({ page }) => {
-  test.setTimeout(620_000);                                         // the 1.9 km lap made the game longer
+  test.setTimeout(1_200_000);                                       // the lap + the four law chapters
   const errors = await boot(page, '&auto&fresh&seed=42');
-  await page.waitForFunction(() => window.__gameDone === true, null, { timeout: 600_000 });
+  await page.waitForFunction(() => window.__gameDone === true, null, { timeout: 1_150_000 });
   const log = await page.evaluate(() => window.__ctx.taskLog);
-  const order = ['race_drill',                                       // desktop: no view choice (straight into the chase camera)
-    'race_reaction', 'race_lap', 'belt_choose', 'tyre_q', 'plan_iv', 'plan_sort', 'strip_ride',
+  const order = ['race_why', 'race_drill',                                       // desktop: no view choice (straight into the chase camera)
+    'race_reaction', 'race_lap', 'race_links', 'belt_choose', 'belt_q', 'force_q', 'tyre_q', 'net_q', 'ice_q', 'plan_iv', 'plan_sort', 'strip_ride',
     'strip_action', 'strip_read', 'main_pick', 'main_decide', 'graph_pair', 'graph_explain', 'surf_pick', 'surf_rank', 'stunt_react', 'stunt_lamp',
     'road_rain', 'road_auto', 'end'];
   let at = -1;
@@ -27,9 +28,11 @@ test('clarity: the whole game names each task in order', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('clarity: on desktop the race opens on the start drill, and the task banner says what to do and which keys', async ({ page }) => {
-  test.setTimeout(120_000);
+test('clarity: on desktop the race opens with its purpose, then the start drill, and the task banner says what to do and which keys', async ({ page }) => {
+  test.setTimeout(240_000);
   const errors = await boot(page, '&only=race&fresh');
+  await toTheCar(page);
+  expect(await page.evaluate(() => window.__ctx.taskLog[0])).toBe('race_why');
   await page.waitForFunction(() => window.__ctx.taskLog?.includes('race_drill'), null, { timeout: 60_000 });
   await expect(page.locator('#task')).toBeVisible();
   await expect(page.locator('#task')).toContainText('זינוק');
@@ -39,8 +42,9 @@ test('clarity: on desktop the race opens on the start drill, and the task banner
 });
 
 test('clarity: in the cockpit the task card sits on the dash face, below the driver\'s line of sight', async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
   const errors = await boot(page, '&only=race&ride=on&fresh');
+  await toTheCar(page);
   await page.waitForFunction(() => window.__ctx.drive?.view?.mode === 'cockpit' && window.__ctx.engine.fadeLevel() < 0.05, null, { timeout: 200_000 });
   await page.evaluate(() => { window.__ctx.engine.isXR = () => true; });          // the card only lives in 3D in the headset
   await page.waitForFunction(() => window.__ctx.task.panel.mesh.parent === window.__ctx.drive.car3d, null, { timeout: 20_000 });

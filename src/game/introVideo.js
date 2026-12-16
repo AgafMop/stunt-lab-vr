@@ -29,8 +29,8 @@ const CUE_LIST = [
   { id: 'intro_action', shot: 5, at: 0.3, dur: 1.6 },
   { id: 'intro_bumper', shot: 6, at: 3.2, dur: 4.4 },
   { id: 'intro_roni', shot: 7, at: 2.0, dur: 6.2 },
-  { id: 'intro_sun', shot: 8, at: 0.2, dur: 3.6 },
-  { id: 'intro_chair', shot: 9, at: 1.8, dur: 5.8 },
+  { id: 'intro_sun', shot: 8, at: 0.2, dur: 3.9 },
+  { id: 'intro_chair', shot: 9, at: 1.8, dur: 6.4 },
 ];
 
 export const INTRO_VIDEO = {

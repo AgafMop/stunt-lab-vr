@@ -1,3 +1,4 @@
+// OLD pipeline: since 2026-12-17 the lines are Hila / Avri recordings, approved by ear. Running this with --force would mix voices.
 // Generate Hebrew voice lines with ElevenLabs (eleven_v3), post-process with ffmpeg, QA by transcribing back with Scribe.
 // Usage: node tools/voices.mjs [--force id,id] [--only id,id]
 // Writes assets/voice/<id>.mp3 and src/game/voices.js. Keys: every ELEVENLABS_API_KEY= line in the speech-generator skill

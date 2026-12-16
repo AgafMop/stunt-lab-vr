@@ -51,7 +51,7 @@ that can be read again under "מה למדנו". `?auto&wrongfirst` answers those
 - "The task now" (`TASKS` in `src/game/script.js`, shown by `src/ui/guide.js`): a banner on desktop; in the headset a
   card ≈30° left / ≈10° above the eyes on the tower, and on the dash face (below the sight line) while driving.
 - `ctx.attention(obj)` glows softly around what to click; `scope.waitSelect` does it automatically.
-- Lines are voiced; a line without a recording shows as text only, for longer (`node tools/voices.mjs`; voices: Laura = Dana, Lily = Roni, Liam = Bumper).
+- Lines are voiced; a line without a recording shows as text only, for longer (all 126 were recorded 2026-12-17 with Hebrew computer voices: Hila = Dana and, lower and slower, Roni; Avri = Bumper. `tools/voices.mjs` is the older ElevenLabs pipeline: don't mix its voices in).
 
 ## Controls
 | | Headset | Desktop |

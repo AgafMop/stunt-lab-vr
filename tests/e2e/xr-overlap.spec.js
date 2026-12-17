@@ -2,7 +2,7 @@
 // (IWER Quest 3, seated), self-playing; main.js's ?test overlap audit projects every text panel into the eye and logs
 // any two that cover each other (the subtitle zone counts even between lines). A screenshot from the eye at each task.
 // One chapter per test (?only=…) — the whole game in one page runs a low-RAM laptop out of memory.
-//   npx playwright test tests/e2e/xr-overlap.spec.js -g "race"
+//   npx playwright test tests/e2e/xr-overlap.spec.js -g "race"      LAB_VOICE=1 plays the real recordings (slower)
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,6 +27,8 @@ for (const { ch, tag, yaw = 0, eyeY = 1.2, q = '' } of RUNS) {
       window.__xrd.stereoEnabled = false;
       window.__xrd.position.set(0, ${eyeY}, 0);` });
     await page.goto(`/?test&auto&fresh&seed=42&only=${ch}${ch === 'intro' ? '&film' : ''}${q}`);
+    const voices = []; page.on('request', r => { const m = r.url().match(/voice\/(\w+)\.mp3/); if (m) voices.push(m[1]); });
+    if (process.env.LAB_VOICE) await page.evaluate(() => window.__ctx.audio.setFast(false));   // ?auto skips the recordings: play them, so a subtitle stays as long as it does for a student
     await page.click('#enterVR');
     await page.waitForFunction(() => window.__ctx?.engine.isXR(), null, { timeout: 60_000 });
     if (yaw) {                                                    // turn the head left once the chapter has begun
@@ -61,6 +63,7 @@ for (const { ch, tag, yaw = 0, eyeY = 1.2, q = '' } of RUNS) {
     const text = await page.evaluate(() => window.__ctx.ui.textAudit);
     fs.writeFileSync(`${SHOTS}/${tag}.json`, JSON.stringify({ ov, text, errors, done: await page.evaluate(() => window.__chapterDone) }, null, 1));
     console.log(tag, JSON.stringify(ov), text.length ? `text: ${JSON.stringify(text)}` : '');
+    if (process.env.LAB_VOICE) { console.log(`VOICES ${tag} ${new Set(voices).size} done=${await page.evaluate(() => window.__chapterDone)}`); expect(await page.evaluate(() => window.__chapterDone)).toBe(ch); }
     expect(text).toEqual([]);
     expect(errors).toEqual([]);
     expect(ov).toEqual([]);
